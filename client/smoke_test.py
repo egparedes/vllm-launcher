@@ -6,14 +6,14 @@
 #     "httpx>=0.27.0",
 # ]
 # ///
-"""Smoke test for the GLM-5.1 vLLM OpenAI server.
+"""End-to-end smoke test for a vLLM OpenAI-compatible server.
 
-Verifies the deployment end-to-end and probes each recipe feature:
+Verifies the deployment end-to-end and probes each enabled server feature:
 
   * /health and /v1/models reachable
   * basic and streaming chat completion
-  * --reasoning-parser glm45     -> response has `reasoning_content`
-  * --tool-call-parser glm47     -> tool_calls populated, args parse as JSON
+  * --reasoning-parser (any)     -> response has `reasoning_content`
+  * --tool-call-parser (any)     -> tool_calls populated, args parse as JSON
   * --enable-prefix-caching      -> hit counter increments on second request
   * MTP speculative decoding     -> /metrics shows accepted draft tokens
   * end-to-end throughput        -> tokens/s on a 256-token completion
@@ -23,6 +23,8 @@ SSH-tunneling, etc.):
 
     ./smoke_test.py --base-url http://nidNNNNNN:8000
     ./smoke_test.py --base-url http://localhost:8000   # via tunnel
+
+The model name is auto-detected from /v1/models unless --model is given.
 
 Exit code is the number of failed tests. WARN-level findings (parser
 inactive, metric missing) do not count as failures — they print but
@@ -155,7 +157,7 @@ def test_streaming(s: Suite) -> str:
 # Recipe features
 # ---------------------------------------------------------------------------
 def test_reasoning_parser(s: Suite) -> str:
-    """The --reasoning-parser glm45 splits CoT into reasoning_content."""
+    """If --reasoning-parser is active, the response should include reasoning_content."""
     resp = s.client.chat.completions.create(
         model=s.model,
         messages=[{
@@ -176,8 +178,8 @@ def test_reasoning_parser(s: Suite) -> str:
     content = (msg.get("content") or "").strip()
     if not reasoning:
         return (
-            "WARN: no reasoning_content field returned — glm45 reasoning "
-            "parser may be inactive, or the model didn't emit reasoning "
+            "WARN: no reasoning_content field returned — reasoning parser "
+            "may be inactive, or the model didn't emit reasoning "
             "for this prompt.\n"
             f"  content excerpt: {content[:120]!r}"
         )
@@ -188,7 +190,7 @@ def test_reasoning_parser(s: Suite) -> str:
 
 
 def test_tool_calling(s: Suite) -> str:
-    """The --tool-call-parser glm47 + --enable-auto-tool-choice flow."""
+    """If --tool-call-parser + --enable-auto-tool-choice are active, the model should invoke tools."""
     tools: list[dict[str, Any]] = [{
         "type": "function",
         "function": {
@@ -216,7 +218,7 @@ def test_tool_calling(s: Suite) -> str:
     )
     msg = resp.choices[0].message
     if not msg.tool_calls:
-        return (f"WARN: no tool_calls in response — glm47 parser may be "
+        return (f"WARN: no tool_calls in response — tool-call parser may be "
                 f"inactive.\n  content: {(msg.content or '')[:120]!r}")
     tc = msg.tool_calls[0]
     name = tc.function.name
@@ -378,14 +380,15 @@ TESTS: list[tuple[str, Callable[[Suite], str | None]]] = [
 
 def main() -> int:
     p = argparse.ArgumentParser(
-        description="Smoke test for the GLM-5.1 vLLM OpenAI server.",
+        description="End-to-end smoke test for a vLLM OpenAI-compatible server.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="See file docstring for details.",
     )
     p.add_argument("--base-url", default="http://localhost:8000",
                    help="API base URL (without /v1). Default: %(default)s")
-    p.add_argument("--model", default="glm-5.1-fp8",
-                   help="--served-model-name from the server. Default: %(default)s")
+    p.add_argument("--model", default=None,
+                   help="Served model name. Defaults to the first model "
+                        "returned by /v1/models.")
     p.add_argument("--timeout", type=float, default=180.0,
                    help="Per-request timeout in seconds. Default: %(default)s")
     p.add_argument("--only", action="append", default=[],
@@ -393,14 +396,30 @@ def main() -> int:
                         f"Available: {', '.join(n for n, _ in TESTS)}")
     args = p.parse_args()
 
+    base_url = args.base_url.rstrip("/")
+    model = args.model
+    if not model:
+        try:
+            r = httpx.get(f"{base_url}/v1/models", timeout=args.timeout)
+            r.raise_for_status()
+            data = r.json().get("data", [])
+            if not data:
+                print("ERROR: /v1/models returned no models", file=sys.stderr)
+                return 1
+            model = data[0]["id"]
+            print(f"Auto-detected model: {model!r}")
+        except Exception as exc:
+            print(f"ERROR: could not auto-detect model from {base_url}/v1/models: {exc}",
+                  file=sys.stderr)
+            return 1
+
     selected = TESTS if not args.only else [(n, f) for n, f in TESTS
                                               if n in args.only]
     if args.only and not selected:
         print(f"No tests match --only={args.only}", file=sys.stderr)
         return 2
 
-    s = Suite(base_url=args.base_url.rstrip("/"), model=args.model,
-              timeout=args.timeout)
+    s = Suite(base_url=base_url, model=model, timeout=args.timeout)
     print(f"Smoke testing {s.base_url}/v1  (model={s.model})")
     print()
     for name, fn in selected:

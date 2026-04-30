@@ -1,8 +1,8 @@
 # Smoke test client
 
 `smoke_test.py` is a single-file Python script that verifies a deployed
-vLLM GLM-5.1 server end-to-end and probes each recipe feature
-individually so a regression in any of them is visible.
+vLLM OpenAI-compatible server end-to-end and probes each enabled server
+feature individually so a regression in any of them is visible.
 
 ## What it checks
 
@@ -12,8 +12,8 @@ individually so a regression in any of them is visible.
 | `list_models`      | `--served-model-name` appears in `/v1/models`                   |
 | `simple_chat`      | Non-streaming completion returns expected text                  |
 | `streaming`        | At least one SSE chunk arrives with content                     |
-| `reasoning_parser` | Response contains `reasoning_content` (glm45 parser)            |
-| `tool_calling`     | Response has `tool_calls`, args parse as JSON (glm47 parser)    |
+| `reasoning_parser` | Response contains `reasoning_content` (if reasoning parser active) |
+| `tool_calling`     | Response has `tool_calls`, args parse as JSON (if tool-call parser active) |
 | `prefix_cache`     | `vllm:prefix_cache_*` hit counter increments on repeated prefix |
 | `mtp_speculative`  | `vllm:spec_decode_*` shows non-zero accepted draft tokens       |
 | `throughput`       | Reports tokens/s on a 256-token completion (informational)      |
@@ -46,8 +46,8 @@ Useful flags:
 # Run only specific tests
 ./smoke_test.py --only mtp_speculative --only throughput
 
-# Different served model name (e.g. if you changed it in config/glm-5.1.env)
-./smoke_test.py --model my-glm-name
+# Override the auto-detected model name
+./smoke_test.py --model my-served-model-name
 
 # Bigger timeout for cold-start / slow cluster
 ./smoke_test.py --timeout 600
