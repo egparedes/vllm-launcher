@@ -1,15 +1,15 @@
 #!/bin/bash
 # submit.sh — convenience wrapper around `sbatch vllm-serve.sbatch`.
 #
-# Picks a platform overlay, sources it to extract the SBATCH_* directives
-# that vary per platform, prepends ./edf to $EDF_PATH so the EDF named
-# in the overlay (VLLM_EDF) is resolvable by the Container Engine, and
-# submits the job.
+# Resolves model and platform config from configs/<model>/, prepends the
+# model's edf/ dir and the shared edf/ dir to $EDF_PATH, and submits.
 #
 # Usage:
-#     ./submit.sh --platform=nvidia-gh200
-#     ./submit.sh --platform=amd-mi300a --nodes=4 --time=04:00:00
-#     ./submit.sh --platform=nvidia-gh200 --account=myproj
+#     ./submit.sh --model=glm-5.1 --platform=nvidia-gh200
+#     ./submit.sh --model=glm-5.1 --platform=amd-mi300a --nodes=4 --time=04:00:00
+#     ./submit.sh --model=glm-5.1 --platform=nvidia-gh200 --account=myproj
+#
+# VLLM_MODEL env var is an alternative to --model=.
 #
 # Any --foo=bar pair that isn't consumed below is forwarded verbatim to
 # sbatch, so SLURM directives can be overridden ad-hoc.
@@ -18,7 +18,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLATFORM=""
-MODEL_ENV="${HERE}/config/glm-5.1.env"
+MODEL_NAME="${VLLM_MODEL:-}"
 declare -a PASSTHROUGH=()
 
 # ---------------------------------------------------------------------------
@@ -27,9 +27,9 @@ declare -a PASSTHROUGH=()
 for arg in "$@"; do
     case "$arg" in
         --platform=*)   PLATFORM="${arg#*=}" ;;
-        --model-env=*)  MODEL_ENV="${arg#*=}" ;;
+        --model=*)      MODEL_NAME="${arg#*=}" ;;
         -h|--help)
-            sed -n '2,17p' "$0"
+            sed -n '2,15p' "$0"
             exit 0
             ;;
         --*)
@@ -43,19 +43,28 @@ for arg in "$@"; do
 done
 
 if [ -z "$PLATFORM" ]; then
-    echo "ERROR: --platform=<name> is required (one of: $(ls "${HERE}/platforms/" | sed 's/\.env$//' | xargs))" >&2
+    echo "ERROR: --platform=<name> is required" >&2
     exit 1
 fi
 
-PLATFORM_ENV="${HERE}/platforms/${PLATFORM}.env"
+if [ -z "$MODEL_NAME" ]; then
+    echo "ERROR: --model=<name> is required (or set VLLM_MODEL)" >&2
+    echo "       Available: $(ls "${HERE}/configs/" | xargs)" >&2
+    exit 1
+fi
+
+MODEL_DIR="${HERE}/configs/${MODEL_NAME}"
+MODEL_ENV="${MODEL_DIR}/${MODEL_NAME}.env"
+PLATFORM_ENV="${MODEL_DIR}/platforms/${PLATFORM}.env"
+
+[ -d "$MODEL_DIR"    ] || { echo "ERROR: unknown model '$MODEL_NAME' (expected dir: $MODEL_DIR)" >&2; exit 1; }
 [ -r "$PLATFORM_ENV" ] || { echo "ERROR: missing platform overlay: $PLATFORM_ENV" >&2; exit 1; }
-[ -r "$MODEL_ENV"    ] || { echo "ERROR: missing model env: $MODEL_ENV"            >&2; exit 1; }
+[ -r "$MODEL_ENV"    ] || { echo "ERROR: missing model env: $MODEL_ENV" >&2; exit 1; }
 
 # ---------------------------------------------------------------------------
-# EDF resolution: prepend our ./edf so `srun --environment=<name>` works
-# without forcing the user to manage ~/.edf/.
+# EDF resolution: model-specific EDFs first, then shared base (vllm-common).
 # ---------------------------------------------------------------------------
-export EDF_PATH="${HERE}/edf${EDF_PATH:+:$EDF_PATH}"
+export EDF_PATH="${MODEL_DIR}/edf:${HERE}/edf${EDF_PATH:+:$EDF_PATH}"
 
 # ---------------------------------------------------------------------------
 # Read SBATCH_* directives from the platform overlay in a subshell, then
@@ -86,6 +95,8 @@ if [ -n "${SBATCH_EXTRA:-}" ]; then
     SBATCH_ARGS+=( ${SBATCH_EXTRA} )
 fi
 
+SBATCH_ARGS+=("--job-name=vllm-${MODEL_NAME}")
+
 # CLI passthroughs override platform defaults (sbatch takes the last one).
 SBATCH_ARGS+=( "${PASSTHROUGH[@]}" )
 
@@ -93,7 +104,7 @@ mkdir -p "${HERE}/logs"
 
 # ---------------------------------------------------------------------------
 # Submit. EDF_PATH is in the exported env so the sbatch script and the
-# srun --environment= inside it find ./edf/*.toml.
+# srun --environment= inside it find the model's edf/ and the shared edf/.
 # ---------------------------------------------------------------------------
 echo "+ EDF_PATH=$EDF_PATH"
 echo "+ sbatch ${SBATCH_ARGS[*]} \\"
