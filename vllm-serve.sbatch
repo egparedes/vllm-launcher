@@ -8,9 +8,9 @@
 # `--environment=` flag on the workload srun. Slurm and vLLM concerns
 # (topology, ports, rendezvous, --headless, recipe flags) stay here.
 #
-#SBATCH --job-name=vllm-glm51
-#SBATCH --output=logs/vllm-glm51-%j.out
-#SBATCH --error=logs/vllm-glm51-%j.err
+#SBATCH --job-name=vllm
+#SBATCH --output=logs/%x-%j.out
+#SBATCH --error=logs/%x-%j.err
 #SBATCH --ntasks-per-node=1
 #SBATCH --exclusive
 
@@ -21,7 +21,7 @@ trap 'rc=$?; echo "[$(date -Is)] sbatch aborted at line $LINENO (rc=$rc)" >&2; e
 # Inputs (set by submit.sh)
 # ---------------------------------------------------------------------------
 : "${VLLM_PLATFORM_ENV:?required: path to a platforms/<name>.env file}"
-: "${VLLM_MODEL_ENV:?required: path to a config/<model>.env file}"
+: "${VLLM_MODEL_ENV:?required: path to a configs/<model>/<model>.env file}"
 
 mkdir -p logs
 
