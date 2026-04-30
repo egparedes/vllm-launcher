@@ -1,32 +1,36 @@
-# vLLM OpenAI server for GLM-5.1 on CSCS Alps
+# vLLM inference server launcher for CSCS Alps
 
 A small, layered set of scripts to spin up a multi-node, multi-accelerator
-vLLM OpenAI-compatible API server for `zai-org/GLM-5.1-FP8` (744 B MoE,
-native FP8) on **CSCS Alps**, on either **NVIDIA GH200** or **AMD MI300A**
-nodes. Container concerns are described declaratively in **EDF** files
-(Container Engine); SLURM / vLLM concerns live in the bash launcher.
+vLLM OpenAI-compatible API server on **CSCS Alps**, on either **NVIDIA GH200**
+or **AMD MI300A** nodes. Container concerns are described declaratively in **EDF**
+files (Container Engine); SLURM / vLLM concerns live in the bash launcher.
+Model-specific configuration lives entirely under `configs/<model>/`.
+
+The `glm-5.1` model is included as a reference configuration.
 
 ## Layout
 
 ```
-vllm-glm51/
+vllm-launcher/
 ├── README.md
-├── submit.sh                    # user wrapper: picks platform, exports EDF_PATH, sbatchs
+├── submit.sh                    # user wrapper: picks model+platform, exports EDF_PATH, sbatchs
 ├── vllm-serve.sbatch            # platform-agnostic launcher (rendezvous + per-rank vllm serve)
 ├── debug-shell.sh               # wrapper: allocate node, start ssh-hooked container
 ├── debug-shell.sbatch           # the sbatch invoked by debug-shell.sh
 ├── prefetch.sh                  # login-node helper: pre-stage weights + container images
 ├── edf/
-│   ├── vllm-common.toml         # base: mounts, hooks, baseline env (no image)
-│   ├── vllm-gh200.toml          # inherits common + cuda12 hook variant + image
-│   ├── vllm-mi300a.toml         # inherits common + rocm6 hook variant + ROCm env + image
-│   ├── vllm-shell-gh200.toml    # inherits gh200 + Dropbear SSH hook
-│   └── vllm-shell-mi300a.toml   # inherits mi300a + Dropbear SSH hook
-├── platforms/
-│   ├── nvidia-gh200.env         # SBATCH directives + topology + EDF name
-│   └── amd-mi300a.env           # same shape for AMD
-├── config/
-│   └── glm-5.1.env              # vLLM CLI flags (recipe args, served-model-name, MTP, ...)
+│   └── vllm-common.toml         # base: mounts, hooks, baseline env (no image)
+├── configs/
+│   └── <model>/                 # one directory per supported model
+│       ├── <model>.env          # vLLM CLI flags, HF repo, image references
+│       ├── edf/
+│       │   ├── vllm-gh200.toml        # inherits common + cuda12 hook + image
+│       │   ├── vllm-mi300a.toml       # inherits common + rocm6 hook + ROCm env + image
+│       │   ├── vllm-shell-gh200.toml  # inherits gh200 + Dropbear SSH hook
+│       │   └── vllm-shell-mi300a.toml # inherits mi300a + Dropbear SSH hook
+│       └── platforms/
+│           ├── nvidia-gh200.env       # SBATCH directives + topology + EDF names
+│           └── amd-mi300a.env         # same shape for AMD
 └── client/
     ├── README.md
     └── smoke_test.py            # PEP 723 + uv: end-to-end + per-feature verification
@@ -50,7 +54,7 @@ Engine. Three concrete wins over hand-rolled pyxis flags:
    overwritten.
 3. **Reusable for interactive debugging.**
    `srun --environment=vllm-gh200 --pty bash` for a quick poke,
-   `./debug-shell.sh --platform=nvidia-gh200` for VS Code Remote-SSH.
+   `./debug-shell.sh --model=<model> --platform=nvidia-gh200` for VS Code Remote-SSH.
 
 ## Design
 
@@ -69,29 +73,30 @@ Engine. Three concrete wins over hand-rolled pyxis flags:
 
 ## Default node budget per platform
 
+Defaults are set per model in `configs/<model>/platforms/`. The values
+below are for the included `glm-5.1` configuration.
+
 |              | GH200            | MI300A           |
 |--------------|------------------|------------------|
 | Memory/node  | 4 × 96 GB        | 4 × 128 GB unified |
 | Default nodes| **4**            | **2**            |
 | TP / PP      | 4 / 4            | 4 / 2            |
 | Total HBM    | 1.5 TB           | 1 TB             |
-| Weights/rank | ≈46 GB           | ≈93 GB           |
-| KV-cache headroom | comfortable | tight; bump to 3–4 nodes for high concurrency |
 
-Override with `./submit.sh --platform=amd-mi300a --nodes=4`.
+Override with `./submit.sh --model=<model> --platform=amd-mi300a --nodes=4`.
 
 ## Quickstart
 
 ```bash
-# 1. (Once, from a login node) pre-stage weights and (optionally) the container image
-./prefetch.sh --image-only=nvidia      # if you're targeting GH200
-./prefetch.sh --weights-only           # always
+# 1. (Once, from a login node) pre-stage weights and the container image
+./prefetch.sh --model=glm-5.1 --image-only=nvidia   # if targeting GH200
+./prefetch.sh --model=glm-5.1 --weights-only         # always
 
 # 2. Submit
 export SCRATCH=/capstor/scratch/cscs/$USER
-./submit.sh --platform=nvidia-gh200 --account=<proj>
+./submit.sh --model=glm-5.1 --platform=nvidia-gh200 --account=<proj>
 # ... or
-./submit.sh --platform=amd-mi300a --nodes=4 --time=04:00:00 --account=<proj>
+./submit.sh --model=glm-5.1 --platform=amd-mi300a --nodes=4 --time=04:00:00 --account=<proj>
 
 # 3. Watch the .out file — connection info is printed before model load:
 #    API endpoint     : http://nidNNNNNN:8000/v1
@@ -106,20 +111,9 @@ export SCRATCH=/capstor/scratch/cscs/$USER
 `client/smoke_test.py` is a single-file PEP 723 script (run with
 `uv run` or via the `#!/usr/bin/env -S uv run --script` shebang) that
 covers: health, model list, basic + streaming completion, and one test
-per recipe feature so a regression is visible:
-
-| Test | Verifies |
-|---|---|
-| `reasoning_parser` | `--reasoning-parser glm45` populates `reasoning_content` |
-| `tool_calling` | `--tool-call-parser glm47` populates `tool_calls` with valid JSON args |
-| `prefix_cache` | `--enable-prefix-caching` hit counter increments on repeated prefix |
-| `mtp_speculative` | MTP `vllm:spec_decode_*` counters show non-zero accepted tokens |
-| `throughput` | end-to-end tok/s on a 256-token completion (informational) |
-
-Tests degrade gracefully with `WARN` if the corresponding metric or
-field is missing (e.g. across vLLM versions where metric names shift),
-and exit code is the count of *hard* failures only. See
-`client/README.md` for full options.
+per configured model feature. Tests degrade gracefully with `WARN` if
+the corresponding metric or field is missing, and exit code is the count
+of *hard* failures only. See `client/README.md` for full options.
 
 ## Interactive debugging — VS Code Remote-SSH attach
 
@@ -128,7 +122,7 @@ container with the Dropbear SSH hook enabled. The hook listens on port
 15263 (override with `--ssh-port=`).
 
 ```bash
-./debug-shell.sh --platform=nvidia-gh200 --account=<proj> --time=02:00:00
+./debug-shell.sh --model=glm-5.1 --platform=nvidia-gh200 --account=<proj> --time=02:00:00
 # Inspect the .out file for the exact tunnel command.
 
 # On your laptop:
@@ -147,29 +141,32 @@ Two caveats from CSCS docs:
 
 * **Container must be writable** for the SSH hook (it is, via
   `vllm-common.toml`).
-* **VS Code Remote-SSH needs `scp` inside the container.** The
-  vllm-openai image does not ship `scp` by default; if VS Code
-  attach hangs at "Setting up VS Code Server", attach via plain ssh
-  first and `apt-get install -y openssh-client` once. For a permanent
-  fix, build a derived image with `openssh-client` baked in.
+* **VS Code Remote-SSH needs `scp` inside the container.** If the image
+  does not ship `scp` and VS Code attach hangs at "Setting up VS Code
+  Server", attach via plain ssh first and `apt-get install -y
+  openssh-client` once. For a permanent fix, build a derived image with
+  `openssh-client` baked in.
 
-For a *non*-attached interactive shell (no VS Code, no tunneling), just
-use the runtime EDF directly:
+For a *non*-attached interactive shell (no VS Code, no tunneling), use
+the runtime EDF directly:
 
 ```bash
 srun -A <proj> --environment=vllm-gh200 --pty bash
 ```
 
-## Recipe features enabled
+(Adjust the EDF name to the one declared in your model's platform overlay.)
 
-From `vllm-project/recipes` GLM-5.1, set in `config/glm-5.1.env`:
+## Adding a new model
 
-* `--tool-call-parser glm47`
-* `--reasoning-parser glm45`
-* `--enable-auto-tool-choice`
-* `--chat-template-content-format=string`
-* `--enable-prefix-caching`
-* `--speculative-config '{"method":"mtp","num_speculative_tokens":3}'`
+1. Create `configs/<model-name>/`
+2. Add `<model-name>.env` with prefetch metadata (`VLLM_HF_REPO`,
+   `VLLM_LOCAL_WEIGHTS_DIR`, `VLLM_NVIDIA_IMAGE`, `VLLM_NVIDIA_IMAGE_SQSH`,
+   `VLLM_AMD_IMAGE`, `VLLM_AMD_IMAGE_SQSH`) and runtime config
+   (`VLLM_MODEL`, `VLLM_SERVED_MODEL_NAME`, `VLLM_RECIPE_ARGS`).
+3. Copy `configs/glm-5.1/platforms/` into `configs/<model-name>/platforms/`
+   and adapt SBATCH directives, parallelism, and EDF names.
+4. Copy `configs/glm-5.1/edf/` into `configs/<model-name>/edf/` and update
+   the `image =` lines to the model's container image.
 
 ## Resolution order for env vars
 
@@ -183,14 +180,14 @@ host env → EDF `[env]`. So:
 
 1. **`SCRATCH` is set** before sourcing platform overlays.
 2. **EDFs are resolvable.** `submit.sh` and `debug-shell.sh` both
-   prepend `./edf` to `EDF_PATH`. Verify with
-   `srun --environment=vllm-gh200 --pty bash` interactively.
+   prepend the model's `edf/` dir (and the shared `edf/`) to `EDF_PATH`.
+   Verify with `srun --environment=vllm-gh200 --pty bash` interactively.
 3. **Container image tags.** Update `image =` in
-   `edf/vllm-gh200.toml` / `edf/vllm-mi300a.toml` to whatever's
-   actually been pulled to your registry / pre-staged in
-   `$SCRATCH/ce-images`.
+   `configs/<model>/edf/vllm-gh200.toml` and
+   `configs/<model>/edf/vllm-mi300a.toml` to whatever's actually been
+   pulled to your registry or pre-staged in `$SCRATCH/ce-images`.
 4. **GRES key.** Some MI300A deployments expose APUs as `apu:4`
-   instead of `gpu:4`; override `SBATCH_GRES` in the AMD overlay.
+   instead of `gpu:4`; override `SBATCH_GRES` in the AMD platform overlay.
 5. **`/dev/kfd` and `/dev/dri` mounts on AMD.** If your site's CE
    auto-binds them, the lines in `vllm-mi300a.toml` are redundant
    but harmless.
@@ -201,10 +198,7 @@ host env → EDF `[env]`. So:
   rendezvous hangs, set `NCCL_DEBUG=INFO` on the host
   (`export NCCL_DEBUG=INFO` before `./submit.sh`) — RCCL emits the
   same INFO traces as NCCL and the AWS-OFI-NCCL hook prints its setup.
-* **MoE expert balancing.** GLM-5.1's MoE means PP layer counts may
-  not divide evenly. vLLM auto-balances; PP=3 is slightly less
-  efficient than PP=2 or PP=4.
-* **Cold start.** Loading 744 GB of FP8 weights from Lustre takes
+* **Cold start.** Loading large model weights from Lustre takes
   several minutes. The connection-info banner is printed *before*
   model loading begins, so the SSH tunnel can be opened in parallel.
 * **`#SBATCH --environment` is discouraged on Alps** (CSCS docs note
