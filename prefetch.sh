@@ -66,19 +66,14 @@ fi
 # ---------------------------------------------------------------------------
 if [ "$WANT_WEIGHTS" -eq 1 ]; then
     mkdir -p "$MODEL_DEST"
-    if ! command -v huggingface-cli >/dev/null; then
-        echo "Installing huggingface_hub into ~/.venvs/hf ..."
-        python3 -m venv "$HOME/.venvs/hf"
-        # shellcheck disable=SC1091
-        source "$HOME/.venvs/hf/bin/activate"
-        pip install --quiet --upgrade pip "huggingface_hub[cli]>=0.34"
-    fi
+
+    uvx hf auth login  # one-time
+
     echo "==> Downloading $VLLM_HF_REPO -> $MODEL_DEST"
-    huggingface-cli download "$VLLM_HF_REPO" \
+    uvx hf download "$VLLM_HF_REPO" \
         --local-dir "$MODEL_DEST" \
-        --local-dir-use-symlinks False \
-        --resume-download \
-        --max-workers 8
+        --max-workers 16
+
     echo "==> Weights staged."
     du -sh "$MODEL_DEST" || true
 fi
