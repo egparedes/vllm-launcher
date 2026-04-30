@@ -3,9 +3,9 @@
 # container with the Dropbear SSH hook enabled, and keep it alive for
 # remote attach (VS Code Remote-SSH, plain ssh, etc.).
 #
-#SBATCH --job-name=vllm-debug-shell
-#SBATCH --output=logs/vllm-debug-shell-%j.out
-#SBATCH --error=logs/vllm-debug-shell-%j.err
+#SBATCH --job-name=vllm-debug
+#SBATCH --output=logs/%x-%j.out
+#SBATCH --error=logs/%x-%j.err
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
 #SBATCH --exclusive
@@ -49,10 +49,10 @@ To connect from your laptop:
 
 VS Code Remote-SSH note
     The Dropbear server provided by the SSH hook needs scp inside the
-    container for VS Code to push its server. The vllm/vllm-openai
-    image does not ship scp by default; if VS Code attach hangs at
-    "Setting up VS Code Server", install openssh-client inside the
-    container once after attach with: apt-get install -y openssh-client
+    container for VS Code to push its server. If the container image does
+    not ship scp and VS Code attach hangs at "Setting up VS Code Server",
+    install openssh-client inside the container once after attach:
+    apt-get install -y openssh-client
 
 Container will run until time limit or 'scancel $SLURM_JOB_ID'.
 =================================================
