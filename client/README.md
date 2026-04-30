@@ -6,17 +6,17 @@ individually so a regression in any of them is visible.
 
 ## What it checks
 
-| Test | Pass condition |
-|---|---|
-| `health` | `GET /health` returns 200 |
-| `list_models` | `--served-model-name` appears in `/v1/models` |
-| `simple_chat` | Non-streaming completion returns expected text |
-| `streaming` | At least one SSE chunk arrives with content |
-| `reasoning_parser` | Response contains `reasoning_content` (glm45 parser) |
-| `tool_calling` | Response has `tool_calls`, args parse as JSON (glm47 parser) |
-| `prefix_cache` | `vllm:prefix_cache_*` hit counter increments on repeated prefix |
-| `mtp_speculative` | `vllm:spec_decode_*` shows non-zero accepted draft tokens |
-| `throughput` | Reports tokens/s on a 256-token completion (informational) |
+| Test               | Pass condition                                                  |
+|:------------------ | --------------------------------------------------------------- |
+| `health`           | `GET /health` returns 200                                       |
+| `list_models`      | `--served-model-name` appears in `/v1/models`                   |
+| `simple_chat`      | Non-streaming completion returns expected text                  |
+| `streaming`        | At least one SSE chunk arrives with content                     |
+| `reasoning_parser` | Response contains `reasoning_content` (glm45 parser)            |
+| `tool_calling`     | Response has `tool_calls`, args parse as JSON (glm47 parser)    |
+| `prefix_cache`     | `vllm:prefix_cache_*` hit counter increments on repeated prefix |
+| `mtp_speculative`  | `vllm:spec_decode_*` shows non-zero accepted draft tokens       |
+| `throughput`       | Reports tokens/s on a 256-token completion (informational)      |
 
 The reasoning, tool-calling, prefix-cache and MTP tests degrade gracefully:
 if the corresponding metric is absent or the parser didn't fire, the test
