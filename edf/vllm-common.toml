@@ -1,0 +1,54 @@
+# edf/vllm-common.toml
+#
+# Base EDF for vLLM workloads on CSCS Alps. Inherited by per-platform
+# EDFs that supply the image and the AWS-OFI-NCCL hook variant.
+#
+# Notes
+#   * Image is intentionally NOT set here — overlays must supply it.
+#   * The AWS OFI NCCL hook implicitly enables the CXI hook, so
+#     Slingshot connectivity is on without an extra annotation.
+#   * Env variables here are merged with the inheriting EDF and the
+#     host environment. Per the EDF spec, EDF [env] entries can only
+#     reference host variables (not other [env] entries), so anything
+#     parameterised at submit time (HF cache path, log level...) is
+#     resolved from the host shell.
+
+mounts = [
+    "/capstor:/capstor",
+    "/iopsstor:/iopsstor",
+]
+
+workdir = "${SCRATCH}"
+writable = true
+entrypoint = false   # we replace ENTRYPOINT with our own bash -c invocation
+
+[annotations]
+# Implicitly enables CXI; provides Slingshot via libfabric to NCCL/RCCL.
+# The variant (cuda12 / rocm6) is set in the inheriting EDF.
+com.hooks.aws_ofi_nccl.enabled = "true"
+
+[env]
+# ---- Hugging Face / model cache --------------------------------------
+# Resolved from the host environment (set by the sbatch script).
+HF_HOME = "${VLLM_HF_HOME}"
+TRANSFORMERS_CACHE = "${VLLM_HF_HOME}"
+# Compute nodes on Alps have no internet by default — fail fast if a
+# weight isn't already in the cache instead of hanging on a DNS lookup.
+HF_HUB_OFFLINE = "1"
+
+# ---- vLLM ---------------------------------------------------------------
+VLLM_WORKER_MULTIPROC_METHOD = "spawn"
+# Pin vLLM v1 engine across image refreshes for reproducibility.
+VLLM_USE_V1 = "1"
+
+# ---- Generic CUDA/JIT/MPI hygiene (CSCS-recommended) -------------------
+# Avoid writing JITed binaries to the shared parallel FS.
+CUDA_CACHE_DISABLE = "1"
+# Better error reporting from torch's NCCL watchdog.
+TORCH_NCCL_ASYNC_ERROR_HANDLING = "1"
+# CSCS LLM tutorial recommends disabling MPICH GPU support: it can
+# deadlock when used together with NCCL.
+MPICH_GPU_SUPPORT_ENABLED = "0"
+# Default to quiet collectives. Override on the host side
+# (e.g. `export NCCL_DEBUG=INFO` before sbatch) to debug.
+NCCL_DEBUG = "WARN"

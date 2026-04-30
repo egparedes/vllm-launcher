@@ -1,0 +1,43 @@
+# edf/vllm-mi300a.toml
+#
+# vLLM environment for AMD Instinct MI300A APU nodes on Alps.
+# Inherits mounts, hooks, and baseline env from vllm-common.
+
+base_environment = "vllm-common"
+
+# Pin to a vLLM-ROCm image that supports MI300A (gfx942) and is on the
+# 0.19.x line per the GLM-5.1 recipe. Update to your site's actual
+# image; this is a placeholder.
+image = "docker://rocm/vllm:rocm6.4-vllm0.19.0"
+
+# MI300A APU exposes /dev/kfd and /dev/dri for ROCm. The CE/Pyxis
+# integration on Alps may auto-bind these, but mounting them
+# explicitly is a no-op when they're already provided and a fix when
+# they're not. Inherited mounts (/capstor, /iopsstor) are appended,
+# not replaced.
+mounts = [
+    "/dev/kfd:/dev/kfd",
+    "/dev/dri:/dev/dri",
+]
+
+[annotations]
+# rocm6 plugin variant for the AWS-OFI-NCCL hook → RCCL over
+# libfabric/CXI on Slingshot-11.
+com.hooks.aws_ofi_nccl.variant = "rocm6"
+
+[env]
+# ---- MI300A unified memory ---------------------------------------------
+# Inference workload is GPU-resident. XNACK off keeps host-side TLB
+# faults out of the inference path. Set to "1" only if a kernel
+# explicitly needs CPU/GPU page-fault interop.
+HSA_XNACK = "0"
+
+# ---- ROCm / RCCL -------------------------------------------------------
+# Triton-based flash attention is the recommended attention impl for
+# vLLM on ROCm.
+VLLM_USE_TRITON_FLASH_ATTN = "1"
+# MSCCL collective-algorithm engine.
+RCCL_MSCCL_ENABLE = "1"
+# Steer rocBLAS/MIOpen kernel autotune caches to scratch (not /tmp).
+MIOPEN_USER_DB_PATH = "${SCRATCH}/.miopen"
+MIOPEN_CUSTOM_CACHE_DIR = "${SCRATCH}/.miopen"
