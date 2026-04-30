@@ -1,35 +1,57 @@
 #!/bin/bash
 # prefetch.sh — run on a login node to pre-stage the model weights and
-# the vLLM container image onto $SCRATCH so compute nodes can run
+# the vLLM container images onto $SCRATCH so compute nodes can run
 # offline.
 #
 # Usage:
-#     ./prefetch.sh                                # weights + both images
-#     ./prefetch.sh --weights-only
-#     ./prefetch.sh --image-only nvidia            # or: amd
-#     ./prefetch.sh --repo zai-org/GLM-5.1         # BF16 variant
+#     ./prefetch.sh --model=glm-5.1                     # weights + both images
+#     ./prefetch.sh --model=glm-5.1 --weights-only
+#     ./prefetch.sh --model=glm-5.1 --image-only=nvidia  # or: amd
+#
+# VLLM_MODEL env var is an alternative to --model=.
 
 set -euo pipefail
 
-REPO="zai-org/GLM-5.1-FP8"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+MODEL_NAME="${VLLM_MODEL:-}"
 WANT_WEIGHTS=1
 WANT_IMAGE_NV=1
 WANT_IMAGE_AMD=1
 
 for a in "$@"; do
     case "$a" in
-        --repo=*)        REPO="${a#*=}" ;;
-        --weights-only)  WANT_IMAGE_NV=0 ; WANT_IMAGE_AMD=0 ;;
+        --model=*)           MODEL_NAME="${a#*=}" ;;
+        --weights-only)      WANT_IMAGE_NV=0 ; WANT_IMAGE_AMD=0 ;;
         --image-only=nvidia) WANT_WEIGHTS=0 ; WANT_IMAGE_AMD=0 ;;
         --image-only=amd)    WANT_WEIGHTS=0 ; WANT_IMAGE_NV=0 ;;
         -h|--help)
-            sed -n '2,12p' "$0"; exit 0 ;;
+            sed -n '2,11p' "$0"; exit 0 ;;
         *) echo "Unrecognised arg: $a" >&2; exit 1 ;;
     esac
 done
 
+if [ -z "$MODEL_NAME" ]; then
+    echo "ERROR: --model=<name> is required (or set VLLM_MODEL)" >&2
+    echo "       Available: $(ls "${HERE}/configs/" | xargs)" >&2
+    exit 1
+fi
+
+MODEL_ENV="${HERE}/configs/${MODEL_NAME}/${MODEL_NAME}.env"
+[ -r "$MODEL_ENV" ] || { echo "ERROR: missing model env: $MODEL_ENV" >&2; exit 1; }
+
+# Load model config to get prefetch metadata.
+# shellcheck disable=SC1090
+source "$MODEL_ENV"
+
+: "${VLLM_HF_REPO:?model env must set VLLM_HF_REPO}"
+: "${VLLM_LOCAL_WEIGHTS_DIR:?model env must set VLLM_LOCAL_WEIGHTS_DIR}"
+: "${VLLM_NVIDIA_IMAGE:?model env must set VLLM_NVIDIA_IMAGE}"
+: "${VLLM_NVIDIA_IMAGE_SQSH:?model env must set VLLM_NVIDIA_IMAGE_SQSH}"
+: "${VLLM_AMD_IMAGE:?model env must set VLLM_AMD_IMAGE}"
+: "${VLLM_AMD_IMAGE_SQSH:?model env must set VLLM_AMD_IMAGE_SQSH}"
 : "${SCRATCH:?set SCRATCH first}"
-MODEL_DEST="${SCRATCH}/models/${REPO##*/}"
+
+MODEL_DEST="${SCRATCH}/models/${VLLM_LOCAL_WEIGHTS_DIR}"
 IMAGES_DIR="${SCRATCH}/ce-images"
 mkdir -p "${IMAGES_DIR}"
 
@@ -51,9 +73,8 @@ if [ "$WANT_WEIGHTS" -eq 1 ]; then
         source "$HOME/.venvs/hf/bin/activate"
         pip install --quiet --upgrade pip "huggingface_hub[cli]>=0.34"
     fi
-    echo "==> Downloading $REPO -> $MODEL_DEST"
-    echo "    (~744 GB for GLM-5.1-FP8; resumable — re-run on failure)"
-    huggingface-cli download "$REPO" \
+    echo "==> Downloading $VLLM_HF_REPO -> $MODEL_DEST"
+    huggingface-cli download "$VLLM_HF_REPO" \
         --local-dir "$MODEL_DEST" \
         --local-dir-use-symlinks False \
         --resume-download \
@@ -85,21 +106,21 @@ pull_image() {
 }
 
 if [ "$WANT_IMAGE_NV" -eq 1 ]; then
-    pull_image "vllm/vllm-openai:glm51"          "vllm-openai+glm51.sqsh"
+    pull_image "$VLLM_NVIDIA_IMAGE" "$VLLM_NVIDIA_IMAGE_SQSH"
 fi
 if [ "$WANT_IMAGE_AMD" -eq 1 ]; then
-    # Update this tag to whatever your site has actually mirrored.
-    pull_image "rocm/vllm:rocm6.4-vllm0.19.0"    "rocm-vllm+rocm6.4-vllm0.19.0.sqsh"
+    pull_image "$VLLM_AMD_IMAGE" "$VLLM_AMD_IMAGE_SQSH"
 fi
 
 cat <<EOF
 
 Done. To use a pre-pulled image instead of pulling on first launch,
-edit the matching EDF and replace the docker:// reference with a path:
+edit the matching EDF in configs/${MODEL_NAME}/edf/ and replace the
+docker:// reference with a path:
 
-    image = "${IMAGES_DIR}/vllm-openai+glm51.sqsh"
+    image = "${IMAGES_DIR}/${VLLM_NVIDIA_IMAGE_SQSH}"
 
-Set the model location in config/glm-5.1.env:
+Set the model location in configs/${MODEL_NAME}/${MODEL_NAME}.env:
 
     VLLM_MODEL="${MODEL_DEST}"
 EOF
