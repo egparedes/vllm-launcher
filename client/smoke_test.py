@@ -4,6 +4,7 @@
 # dependencies = [
 #     "openai>=1.55.0",
 #     "httpx>=0.27.0",
+#     "typer>=0.15.0",
 # ]
 # ///
 """End-to-end smoke test for a vLLM OpenAI-compatible server.
@@ -32,16 +33,20 @@ return zero so the suite stays usable across vLLM versions.
 """
 from __future__ import annotations
 
-import argparse
 import json
 import re
-import sys
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Annotated, Any, Callable, Optional
 
 import httpx
+import typer
 from openai import OpenAI
+from rich import print as rprint
+from rich.console import Console
+from rich.markup import escape
+
+err_console = Console(stderr=True)
 
 
 # ---------------------------------------------------------------------------
@@ -86,18 +91,18 @@ class Suite:
         try:
             detail = fn(self) or ""
             elapsed = time.perf_counter() - t0
-            ok = not detail.startswith("WARN")
+            is_warn = detail.startswith("WARN")
             self.runs.append(TestRun(name, ok=True, detail=detail, elapsed=elapsed))
-            mark = "✔" if ok else "⚠"
-            print(f"  {mark} {name}  ({elapsed:.2f}s)")
+            mark = "[yellow]⚠[/yellow]" if is_warn else "[green]✔[/green]"
+            rprint(f"  {mark} {name}  ({elapsed:.2f}s)")
             if detail:
                 for line in detail.splitlines():
-                    print(f"    {line}")
+                    rprint(f"    {escape(line)}")
         except Exception as e:
             elapsed = time.perf_counter() - t0
             self.runs.append(TestRun(name, ok=False, detail=repr(e), elapsed=elapsed))
-            print(f"  ✘ {name}  ({elapsed:.2f}s)")
-            print(f"    {e!r}")
+            rprint(f"  [red]✘[/red] {name}  ({elapsed:.2f}s)")
+            rprint(f"    [red dim]{escape(repr(e))}[/red dim]")
 
 
 # ---------------------------------------------------------------------------
@@ -154,7 +159,7 @@ def test_streaming(s: Suite) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Recipe features
+# Server features (gracefully degrade when not configured)
 # ---------------------------------------------------------------------------
 def test_reasoning_parser(s: Suite) -> str:
     """If --reasoning-parser is active, the response should include reasoning_content."""
@@ -377,62 +382,78 @@ TESTS: list[tuple[str, Callable[[Suite], str | None]]] = [
     ("throughput",        test_throughput),
 ]
 
+_TEST_NAMES = ", ".join(n for n, _ in TESTS)
 
-def main() -> int:
-    p = argparse.ArgumentParser(
-        description="End-to-end smoke test for a vLLM OpenAI-compatible server.",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="See file docstring for details.",
-    )
-    p.add_argument("--base-url", default="http://localhost:8000",
-                   help="API base URL (without /v1). Default: %(default)s")
-    p.add_argument("--model", default=None,
-                   help="Served model name. Defaults to the first model "
-                        "returned by /v1/models.")
-    p.add_argument("--timeout", type=float, default=180.0,
-                   help="Per-request timeout in seconds. Default: %(default)s")
-    p.add_argument("--only", action="append", default=[],
-                   help="Run only these tests (repeatable). "
-                        f"Available: {', '.join(n for n, _ in TESTS)}")
-    args = p.parse_args()
 
-    base_url = args.base_url.rstrip("/")
-    model = args.model
+def main(
+    base_url: Annotated[str, typer.Option(
+        help="API base URL (without /v1).",
+    )] = "http://localhost:8000",
+    model: Annotated[Optional[str], typer.Option(
+        help="Served model name. Auto-detected from /v1/models if omitted.",
+    )] = None,
+    timeout: Annotated[float, typer.Option(
+        help="Per-request timeout in seconds.",
+    )] = 180.0,
+    only: Annotated[Optional[list[str]], typer.Option(
+        "--only",
+        help=f"Run only this test (repeatable). Available: {_TEST_NAMES}",
+    )] = None,
+) -> None:
+    """End-to-end smoke test for a vLLM OpenAI-compatible server.
+
+    Exit code is the number of hard failures (WARN findings don't count).
+    """
+    base_url = base_url.rstrip("/")
+
     if not model:
         try:
-            r = httpx.get(f"{base_url}/v1/models", timeout=args.timeout)
+            r = httpx.get(f"{base_url}/v1/models", timeout=timeout)
             r.raise_for_status()
             data = r.json().get("data", [])
             if not data:
-                print("ERROR: /v1/models returned no models", file=sys.stderr)
-                return 1
+                err_console.print("[red]ERROR:[/red] /v1/models returned no models")
+                raise typer.Exit(1)
             model = data[0]["id"]
-            print(f"Auto-detected model: {model!r}")
+            rprint(f"Auto-detected model: [cyan]{escape(model)}[/cyan]")
+        except typer.Exit:
+            raise
         except Exception as exc:
-            print(f"ERROR: could not auto-detect model from {base_url}/v1/models: {exc}",
-                  file=sys.stderr)
-            return 1
+            err_console.print(
+                f"[red]ERROR:[/red] could not auto-detect model "
+                f"from {base_url}/v1/models: {escape(str(exc))}"
+            )
+            raise typer.Exit(1)
 
-    selected = TESTS if not args.only else [(n, f) for n, f in TESTS
-                                              if n in args.only]
-    if args.only and not selected:
-        print(f"No tests match --only={args.only}", file=sys.stderr)
-        return 2
+    selected = TESTS if not only else [(n, f) for n, f in TESTS if n in only]
+    if only and not selected:
+        err_console.print(f"[red]ERROR:[/red] no tests match --only={only}")
+        raise typer.Exit(2)
 
-    s = Suite(base_url=base_url, model=model, timeout=args.timeout)
-    print(f"Smoke testing {s.base_url}/v1  (model={s.model})")
-    print()
+    s = Suite(base_url=base_url, model=model, timeout=timeout)
+    rprint(f"Smoke testing [bold]{escape(s.base_url)}/v1[/bold]"
+           f"  (model=[cyan]{escape(s.model)}[/cyan])")
+    rprint()
     for name, fn in selected:
         s.run(name, fn)
 
     failed = sum(1 for r in s.runs if not r.ok)
     warned = sum(1 for r in s.runs if r.ok and r.detail.startswith("WARN"))
     passed = len(s.runs) - failed - warned
-    print()
-    print(f"{passed} passed, {warned} warned, {failed} failed "
-          f"(of {len(s.runs)})")
-    return failed
+
+    rprint()
+    if failed:
+        rprint(f"[red]{passed} passed, {warned} warned, {failed} failed "
+               f"(of {len(s.runs)})[/red]")
+    elif warned:
+        rprint(f"[yellow]{passed} passed, {warned} warned, {failed} failed "
+               f"(of {len(s.runs)})[/yellow]")
+    else:
+        rprint(f"[green]{passed} passed, {warned} warned, {failed} failed "
+               f"(of {len(s.runs)})[/green]")
+
+    raise typer.Exit(failed)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    typer.run(main)
