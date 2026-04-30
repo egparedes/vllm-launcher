@@ -1,0 +1,22 @@
+# edf/vllm-shell-gh200.toml
+#
+# Interactive/debug variant of vllm-gh200 with the Dropbear SSH hook
+# enabled, suitable for VS Code Remote-SSH attach into a running
+# container.
+#
+# Inherits image, mounts, AWS-OFI-NCCL hook, and baseline env from
+# vllm-gh200 (which itself inherits from vllm-common). Two-level chain
+# is well within the documented 10-level recursion limit.
+
+base_environment = "vllm-gh200"
+
+[annotations]
+# Enables Dropbear inside the container, listening on port 15263 by
+# default. The container must be writable (it is, via vllm-common).
+com.hooks.ssh.enabled = "true"
+# File containing public keys authorised to log in. Defaults to your
+# Alps login authorized_keys, which already contains the keys you use
+# to reach the cluster — typically the right starting point.
+# Override at submit time with VLLM_DEBUG_SSH_KEYS to use a different
+# file (e.g. a laptop-only key).
+com.hooks.ssh.authorize_ssh_key = "${HOME}/.ssh/authorized_keys"
