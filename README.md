@@ -159,13 +159,18 @@ srun -A <proj> --environment=vllm-gh200 --pty bash
 ## Adding a new model
 
 1. Create `configs/<model-name>/`
-2. Add `<model-name>.env` with prefetch metadata (`VLLM_HF_REPO`,
+2. Add `README.md` with:
+   - Link to the model description card (e.g. HuggingFace model page)
+   - Links to the available weight variants (FP8, BF16, …) with their HF repo IDs
+   - A node budget table showing the recommended TP/PP split, default node count,
+     per-rank memory footprint, and KV-cache headroom for each supported platform
+3. Add `<model-name>.env` with prefetch metadata (`VLLM_HF_REPO`,
    `VLLM_LOCAL_WEIGHTS_DIR`, `VLLM_NVIDIA_IMAGE`, `VLLM_NVIDIA_IMAGE_SQSH`,
    `VLLM_AMD_IMAGE`, `VLLM_AMD_IMAGE_SQSH`) and runtime config
    (`VLLM_MODEL`, `VLLM_SERVED_MODEL_NAME`, `VLLM_RECIPE_ARGS`).
-3. Copy `configs/glm-5.1/platforms/` into `configs/<model-name>/platforms/`
+4. Copy `configs/glm-5.1/platforms/` into `configs/<model-name>/platforms/`
    and adapt SBATCH directives, parallelism, and EDF names.
-4. Copy `configs/glm-5.1/edf/` into `configs/<model-name>/edf/` and update
+5. Copy `configs/glm-5.1/edf/` into `configs/<model-name>/edf/` and update
    the `image =` lines to the model's container image.
 
 ## Resolution order for env vars
