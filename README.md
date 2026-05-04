@@ -22,7 +22,7 @@ vllm-launcher/
 │   └── vllm-common.toml         # base: mounts, hooks, baseline env (no image)
 ├── configs/
 │   └── <model>/                 # one directory per supported model
-│       ├── <model>.env          # vLLM CLI flags, HF repo, image references
+│       ├── model.env            # vLLM CLI flags, HF repo, image references
 │       ├── <platform>/          # one directory per supported platform
 │       │   ├── platform.env           # SBATCH directives + topology + EDF names
 │       │   └── edf/
@@ -173,7 +173,7 @@ srun -A <proj> --environment=vllm --pty bash
    - Links to the available weight variants (FP8, BF16, …) with their HF repo IDs
    - A node budget table showing the recommended TP/PP split, default node count,
      per-rank memory footprint, and KV-cache headroom for each supported platform
-3. Add `<model-name>.env` with prefetch metadata (`VLLM_HF_REPO`,
+3. Add `model.env` with prefetch metadata (`VLLM_HF_REPO`,
    `VLLM_LOCAL_WEIGHTS_DIR`, `VLLM_NVIDIA_GH200_IMAGE`,
    `VLLM_NVIDIA_GH200_IMAGE_SQSH`, `VLLM_AMD_MI300A_IMAGE`,
    `VLLM_AMD_MI300A_IMAGE_SQSH`) and runtime config
@@ -202,7 +202,7 @@ host env → EDF `[env]`. So:
    srun --environment=vllm --pty bash` interactively.
 3. **Container image tags.** Set `VLLM_NVIDIA_GH200_IMAGE`,
    `VLLM_NVIDIA_GH200_IMAGE_SQSH`, `VLLM_AMD_MI300A_IMAGE`, and
-   `VLLM_AMD_MI300A_IMAGE_SQSH` in `configs/<model>/<model>.env`.
+   `VLLM_AMD_MI300A_IMAGE_SQSH` in `configs/<model>/model.env`.
    After running `./prefetch.sh`, the EDF `image =` lines are updated
    automatically to point to the staged `.sqsh` files.
 4. **GRES key.** Some MI300A deployments expose APUs as `apu:4`

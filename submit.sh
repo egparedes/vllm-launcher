@@ -54,7 +54,7 @@ if [ -z "$MODEL_NAME" ]; then
 fi
 
 MODEL_DIR="${HERE}/configs/${MODEL_NAME}"
-MODEL_ENV="${MODEL_DIR}/${MODEL_NAME}.env"
+MODEL_ENV="${MODEL_DIR}/model.env"
 PLATFORM_ENV="${MODEL_DIR}/${PLATFORM}/platform.env"
 
 [ -d "$MODEL_DIR"    ] || { echo "ERROR: unknown model '$MODEL_NAME' (expected dir: $MODEL_DIR)" >&2; exit 1; }

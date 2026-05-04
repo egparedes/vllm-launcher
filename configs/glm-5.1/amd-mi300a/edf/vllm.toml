@@ -7,7 +7,7 @@ base_environment = "vllm-common"
 
 # Image is managed by prefetch.sh, which updates this line to the local
 # .sqsh path after staging.  Docker image reference is defined in
-# configs/glm-5.1/glm-5.1.env (VLLM_AMD_MI300A_IMAGE).
+# configs/glm-5.1/model.env (VLLM_AMD_MI300A_IMAGE).
 # Run: ./prefetch.sh --model=glm-5.1 --image-only=amd
 # Fallback (pulls from registry at job start when sqsh is absent):
 image = "docker://vllm/vllm-openai-rocm:v0.20.0"

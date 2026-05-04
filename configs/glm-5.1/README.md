@@ -24,7 +24,7 @@ Override defaults with `./submit.sh --model=glm-5.1 --platform=<platform> --node
 
 ## Recipe features enabled
 
-Set in `glm-5.1.env`, following the official vllm-project recipe:
+Set in `model.env`, following the official vllm-project recipe:
 
 - `--tool-call-parser glm47` — GLM-4.7-style tool-call parsing
 - `--reasoning-parser glm45` — GLM-4.5-style reasoning trace in `reasoning_content`

@@ -39,7 +39,7 @@ if [ -z "$MODEL_NAME" ]; then
     exit 1
 fi
 
-MODEL_ENV="${HERE}/configs/${MODEL_NAME}/${MODEL_NAME}.env"
+MODEL_ENV="${HERE}/configs/${MODEL_NAME}/model.env"
 [ -r "$MODEL_ENV" ] || { echo "ERROR: missing model env: $MODEL_ENV" >&2; exit 1; }
 
 # Load model config to get prefetch metadata.
