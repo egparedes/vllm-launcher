@@ -106,6 +106,14 @@ export VLLM_HF_HOME VLLM_LOG_LEVEL
 export VLLM_MODEL VLLM_API_PORT VLLM_MASTER_PORT VLLM_MASTER_ADDR
 export VLLM_TP_SIZE VLLM_PP_SIZE VLLM_EXTRA_ARGS
 
+# Forward any additional variables declared via VLLM_PASSTHROUGH_VARS in
+# the platform or model env files (e.g. NCCL_DEBUG, VLLM_LOGGING_LEVEL).
+# shellcheck disable=SC2086
+for _var in ${VLLM_PASSTHROUGH_VARS:-}; do
+    [[ -v "${_var}" ]] && export "${_var?}"
+done
+unset _var
+
 # ---------------------------------------------------------------------------
 # Launch one vllm serve per node via Container Engine + EDF.
 # Rank-aware: only NODE_RANK 0 omits --headless and binds the OpenAI HTTP
