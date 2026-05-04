@@ -3,6 +3,9 @@
 # the vLLM container images onto $SCRATCH so compute nodes can run
 # offline.
 #
+# After staging each image the matching EDF file is updated automatically
+# so that its `image =` line points to the local .sqsh path.
+#
 # Usage:
 #     ./prefetch.sh --model=glm-5.1                     # weights + both images
 #     ./prefetch.sh --model=glm-5.1 --weights-only
@@ -25,7 +28,7 @@ for a in "$@"; do
         --image-only=nvidia) WANT_WEIGHTS=0 ; WANT_IMAGE_AMD=0 ;;
         --image-only=amd)    WANT_WEIGHTS=0 ; WANT_IMAGE_NV=0 ;;
         -h|--help)
-            sed -n '2,11p' "$0"; exit 0 ;;
+            sed -n '2,13p' "$0"; exit 0 ;;
         *) echo "Unrecognised arg: $a" >&2; exit 1 ;;
     esac
 done
@@ -45,10 +48,10 @@ source "$MODEL_ENV"
 
 : "${VLLM_HF_REPO:?model env must set VLLM_HF_REPO}"
 : "${VLLM_LOCAL_WEIGHTS_DIR:?model env must set VLLM_LOCAL_WEIGHTS_DIR}"
-: "${VLLM_NVIDIA_IMAGE:?model env must set VLLM_NVIDIA_IMAGE}"
-: "${VLLM_NVIDIA_IMAGE_SQSH:?model env must set VLLM_NVIDIA_IMAGE_SQSH}"
-: "${VLLM_AMD_IMAGE:?model env must set VLLM_AMD_IMAGE}"
-: "${VLLM_AMD_IMAGE_SQSH:?model env must set VLLM_AMD_IMAGE_SQSH}"
+: "${VLLM_NVIDIA_GH200_IMAGE:?model env must set VLLM_NVIDIA_GH200_IMAGE}"
+: "${VLLM_NVIDIA_GH200_IMAGE_SQSH:?model env must set VLLM_NVIDIA_GH200_IMAGE_SQSH}"
+: "${VLLM_AMD_MI300A_IMAGE:?model env must set VLLM_AMD_MI300A_IMAGE}"
+: "${VLLM_AMD_MI300A_IMAGE_SQSH:?model env must set VLLM_AMD_MI300A_IMAGE_SQSH}"
 : "${SCRATCH:?set SCRATCH first}"
 
 MODEL_DEST="${SCRATCH}/models/${VLLM_LOCAL_WEIGHTS_DIR}"
@@ -100,22 +103,60 @@ pull_image() {
     ls -lh "$out"
 }
 
+# Update the `image =` line in an EDF file to point to the staged .sqsh.
+# Called only when the sqsh file exists so we never write a broken path.
+sync_edf_image() {
+    local edf_file="$1"
+    local sqsh_path="$2"
+
+    [ -f "$edf_file" ] || {
+        echo "WARNING: EDF not found, skipping sync: $edf_file" >&2
+        return 0
+    }
+
+    local current
+    current=$(grep -m1 '^image = ' "$edf_file" | sed 's/^image = "\(.*\)"/\1/')
+
+    if [ "$current" = "$sqsh_path" ]; then
+        echo "==> EDF already in sync: $(basename "$edf_file")"
+        return 0
+    fi
+
+    sed -i "s|^image = .*|image = \"${sqsh_path}\"|" "$edf_file"
+    echo "==> Updated $(basename "$edf_file"):"
+    echo "      was: ${current}"
+    echo "      now: ${sqsh_path}"
+}
+
 if [ "$WANT_IMAGE_NV" -eq 1 ]; then
-    pull_image "$VLLM_NVIDIA_IMAGE" "$VLLM_NVIDIA_IMAGE_SQSH"
+    pull_image "$VLLM_NVIDIA_GH200_IMAGE" "$VLLM_NVIDIA_GH200_IMAGE_SQSH"
+    NV_SQSH="${IMAGES_DIR}/${VLLM_NVIDIA_GH200_IMAGE_SQSH}"
+    if [ -f "$NV_SQSH" ]; then
+        sync_edf_image \
+            "${HERE}/configs/${MODEL_NAME}/edf/vllm-gh200.toml" \
+            "$NV_SQSH"
+    fi
 fi
+
 if [ "$WANT_IMAGE_AMD" -eq 1 ]; then
-    pull_image "$VLLM_AMD_IMAGE" "$VLLM_AMD_IMAGE_SQSH"
+    pull_image "$VLLM_AMD_MI300A_IMAGE" "$VLLM_AMD_MI300A_IMAGE_SQSH"
+    AMD_SQSH="${IMAGES_DIR}/${VLLM_AMD_MI300A_IMAGE_SQSH}"
+    if [ -f "$AMD_SQSH" ]; then
+        sync_edf_image \
+            "${HERE}/configs/${MODEL_NAME}/edf/vllm-mi300a.toml" \
+            "$AMD_SQSH"
+    fi
 fi
 
 cat <<EOF
 
-Done. To use a pre-pulled image instead of pulling on first launch,
-edit the matching EDF in configs/${MODEL_NAME}/edf/ and replace the
-docker:// reference with a path:
+Done.
+  Weights : ${MODEL_DEST}
+  Images  : ${IMAGES_DIR}
 
-    image = "${IMAGES_DIR}/${VLLM_NVIDIA_IMAGE_SQSH}"
+EDF files under configs/${MODEL_NAME}/edf/ have been updated to point to
+the staged .sqsh images.  To submit a job:
 
-Set the model location in configs/${MODEL_NAME}/${MODEL_NAME}.env:
-
-    VLLM_MODEL="${MODEL_DEST}"
+  export SCRATCH=${SCRATCH}
+  ./submit.sh --model=${MODEL_NAME} --platform=nvidia-gh200 --account=<proj>
 EOF

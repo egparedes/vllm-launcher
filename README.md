@@ -165,8 +165,9 @@ srun -A <proj> --environment=vllm-gh200 --pty bash
    - A node budget table showing the recommended TP/PP split, default node count,
      per-rank memory footprint, and KV-cache headroom for each supported platform
 3. Add `<model-name>.env` with prefetch metadata (`VLLM_HF_REPO`,
-   `VLLM_LOCAL_WEIGHTS_DIR`, `VLLM_NVIDIA_IMAGE`, `VLLM_NVIDIA_IMAGE_SQSH`,
-   `VLLM_AMD_IMAGE`, `VLLM_AMD_IMAGE_SQSH`) and runtime config
+   `VLLM_LOCAL_WEIGHTS_DIR`, `VLLM_NVIDIA_GH200_IMAGE`,
+   `VLLM_NVIDIA_GH200_IMAGE_SQSH`, `VLLM_AMD_MI300A_IMAGE`,
+   `VLLM_AMD_MI300A_IMAGE_SQSH`) and runtime config
    (`VLLM_MODEL`, `VLLM_SERVED_MODEL_NAME`, `VLLM_RECIPE_ARGS`).
 4. Copy `configs/glm-5.1/platforms/` into `configs/<model-name>/platforms/`
    and adapt SBATCH directives, parallelism, and EDF names.
@@ -187,10 +188,11 @@ host env → EDF `[env]`. So:
 2. **EDFs are resolvable.** `submit.sh` and `debug-shell.sh` both
    prepend the model's `edf/` dir (and the shared `edf/`) to `EDF_PATH`.
    Verify with `srun --environment=vllm-gh200 --pty bash` interactively.
-3. **Container image tags.** Update `image =` in
-   `configs/<model>/edf/vllm-gh200.toml` and
-   `configs/<model>/edf/vllm-mi300a.toml` to whatever's actually been
-   pulled to your registry or pre-staged in `$SCRATCH/ce-images`.
+3. **Container image tags.** Set `VLLM_NVIDIA_GH200_IMAGE`,
+   `VLLM_NVIDIA_GH200_IMAGE_SQSH`, `VLLM_AMD_MI300A_IMAGE`, and
+   `VLLM_AMD_MI300A_IMAGE_SQSH` in `configs/<model>/<model>.env`.
+   After running `./prefetch.sh`, the EDF `image =` lines are updated
+   automatically to point to the staged `.sqsh` files.
 4. **GRES key.** Some MI300A deployments expose APUs as `apu:4`
    instead of `gpu:4`; override `SBATCH_GRES` in the AMD platform overlay.
 5. **`/dev/kfd` and `/dev/dri` mounts on AMD.** If your site's CE
