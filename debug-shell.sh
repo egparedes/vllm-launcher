@@ -48,9 +48,11 @@ fi
 
 MODEL_DIR="${HERE}/configs/${MODEL_NAME}"
 PLATFORM_ENV="${MODEL_DIR}/${PLATFORM}/platform.env"
+MODEL_ENV="${MODEL_DIR}/model.env"
 
 [ -d "$MODEL_DIR"    ] || { echo "ERROR: unknown model '$MODEL_NAME' (expected dir: $MODEL_DIR)" >&2; exit 1; }
 [ -r "$PLATFORM_ENV" ] || { echo "ERROR: missing platform overlay: $PLATFORM_ENV" >&2; exit 1; }
+[ -r "$MODEL_ENV"    ] || { echo "ERROR: missing model env: $MODEL_ENV" >&2; exit 1; }
 
 # ---------------------------------------------------------------------------
 # Source the platform overlay in a subshell to extract the debug EDF name
@@ -94,10 +96,10 @@ mkdir -p "${HERE}/logs"
 
 echo "+ EDF_PATH=$EDF_PATH"
 echo "+ sbatch ${PASSTHROUGH[*]} \\"
-echo "         --export=ALL,VLLM_DEBUG_EDF=${VLLM_DEBUG_EDF},VLLM_SSH_PORT=${SSH_PORT} \\"
+echo "         --export=ALL,VLLM_DEBUG_EDF=${VLLM_DEBUG_EDF},VLLM_SSH_PORT=${SSH_PORT},VLLM_PLATFORM_ENV=${PLATFORM_ENV},VLLM_MODEL_ENV=${MODEL_ENV} \\"
 echo "         ${HERE}/debug-shell.sbatch"
 
 exec sbatch \
     "${PASSTHROUGH[@]}" \
-    --export="ALL,VLLM_DEBUG_EDF=${VLLM_DEBUG_EDF},VLLM_SSH_PORT=${SSH_PORT}" \
+    --export="ALL,VLLM_DEBUG_EDF=${VLLM_DEBUG_EDF},VLLM_SSH_PORT=${SSH_PORT},VLLM_PLATFORM_ENV=${PLATFORM_ENV},VLLM_MODEL_ENV=${MODEL_ENV}" \
     "${HERE}/debug-shell.sbatch"
