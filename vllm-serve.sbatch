@@ -18,37 +18,21 @@ set -euo pipefail
 trap 'rc=$?; echo "[$(date -Is)] sbatch aborted at line $LINENO (rc=$rc)" >&2; exit $rc' ERR
 
 # ---------------------------------------------------------------------------
-# Inputs (set by submit.sh)
+# Inputs: all VLLM_* vars arrive exported via --export=ALL from submit.sh,
+# which sourced platform.env then model.env before calling sbatch.
 # ---------------------------------------------------------------------------
-: "${VLLM_PLATFORM_ENV:?required: path to a <platform>/platform.env file}"
-: "${VLLM_MODEL_ENV:?required: path to a configs/<model>/model.env file}"
 
 mkdir -p logs
-
-# Platform overlay (SBATCH dirs already consumed by submit.sh; we only
-# need the topology, EDF name, ports, and HF cache from here).
-# shellcheck disable=SC1090
-source "$VLLM_PLATFORM_ENV"
-# Model recipe (vLLM CLI flags).
-# shellcheck disable=SC1090
-source "$VLLM_MODEL_ENV"
 
 # ---------------------------------------------------------------------------
 # Required variables
 # ---------------------------------------------------------------------------
-: "${VLLM_PLATFORM_NAME:?platform overlay must set VLLM_PLATFORM_NAME}"
-: "${VLLM_EDF:?platform overlay must set VLLM_EDF (EDF name in \$EDF_PATH)}"
-: "${VLLM_GPUS_PER_NODE:?platform overlay must set VLLM_GPUS_PER_NODE}"
-: "${VLLM_TP_SIZE:?platform overlay must set VLLM_TP_SIZE}"
-: "${VLLM_PP_SIZE:?platform overlay must set VLLM_PP_SIZE}"
-: "${VLLM_MODEL:?model env must set VLLM_MODEL (HF id or absolute path)}"
-
-# Defaults
-: "${VLLM_API_PORT:=8000}"
-: "${VLLM_MASTER_PORT:=29500}"
-: "${VLLM_HF_HOME:=${SCRATCH}/hf-cache}"
-: "${VLLM_EXTRA_ARGS:=}"
-: "${VLLM_LOG_LEVEL:=INFO}"
+: "${VLLM_PLATFORM_NAME:?platform overlay must export VLLM_PLATFORM_NAME}"
+: "${VLLM_EDF:?platform overlay must export VLLM_EDF (EDF name in \$EDF_PATH)}"
+: "${VLLM_GPUS_PER_NODE:?platform overlay must export VLLM_GPUS_PER_NODE}"
+: "${VLLM_TP_SIZE:?platform overlay must export VLLM_TP_SIZE}"
+: "${VLLM_PP_SIZE:?platform overlay must export VLLM_PP_SIZE}"
+: "${VLLM_MODEL:?model env must export VLLM_MODEL (HF id or absolute path)}"
 
 # ---------------------------------------------------------------------------
 # Topology sanity check
@@ -98,21 +82,9 @@ Tunnel from your laptop:
 =========================================================
 INFO
 
-# ---------------------------------------------------------------------------
-# Export variables that EDF [env] entries reference, plus everything
-# the in-container shell needs.
-# ---------------------------------------------------------------------------
-export VLLM_HF_HOME VLLM_LOG_LEVEL
-export VLLM_MODEL VLLM_API_PORT VLLM_MASTER_PORT VLLM_MASTER_ADDR
-export VLLM_TP_SIZE VLLM_PP_SIZE VLLM_EXTRA_ARGS
-
-# Forward any additional variables declared via VLLM_PASSTHROUGH_VARS in
-# the platform or model env files (e.g. NCCL_DEBUG, VLLM_LOGGING_LEVEL).
-# shellcheck disable=SC2086
-for _var in ${VLLM_PASSTHROUGH_VARS:-}; do
-    [[ -v "${_var}" ]] && export "${_var?}"
-done
-unset _var
+# VLLM_MASTER_ADDR is the only var computed at job time; everything else
+# arrived already exported via --export=ALL from submit.sh.
+export VLLM_MASTER_ADDR
 
 # ---------------------------------------------------------------------------
 # Launch one vllm serve per node via Container Engine + EDF.

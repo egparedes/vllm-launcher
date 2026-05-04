@@ -67,18 +67,13 @@ PLATFORM_ENV="${MODEL_DIR}/${PLATFORM}/platform.env"
 export EDF_PATH="${MODEL_DIR}/${PLATFORM}/edf:${HERE}/edf${EDF_PATH:+:$EDF_PATH}"
 
 # ---------------------------------------------------------------------------
-# Read SBATCH_* directives from the platform overlay in a subshell, then
-# re-source them into the current shell to use in the sbatch command.
-# (Subshell isolates side effects; `declare -p` round-trips the values.)
+# Source env files. SBATCH_* vars build the sbatch command; exported VLLM_*
+# vars propagate into the job via --export=ALL and then into the container.
 # ---------------------------------------------------------------------------
 # shellcheck disable=SC1090
-( source "$PLATFORM_ENV"; declare -p \
-    SBATCH_NODES SBATCH_TIME SBATCH_PARTITION SBATCH_ACCOUNT \
-    SBATCH_CPUS_PER_TASK SBATCH_MEM SBATCH_GRES SBATCH_CONSTRAINT \
-    SBATCH_EXTRA 2>/dev/null ) > /tmp/.platform_sbatch.$$ || true
-# shellcheck disable=SC1091
-source /tmp/.platform_sbatch.$$ 2>/dev/null || true
-rm -f /tmp/.platform_sbatch.$$
+source "$PLATFORM_ENV"
+# shellcheck disable=SC1090
+source "$MODEL_ENV"
 
 declare -a SBATCH_ARGS=()
 [ -n "${SBATCH_NODES:-}"        ]  && SBATCH_ARGS+=("--nodes=${SBATCH_NODES}")
@@ -107,11 +102,10 @@ mkdir -p "${HERE}/logs"
 # srun --environment= inside it find the model's edf/ and the shared edf/.
 # ---------------------------------------------------------------------------
 echo "+ EDF_PATH=$EDF_PATH"
-echo "+ sbatch ${SBATCH_ARGS[*]} \\"
-echo "         --export=ALL,VLLM_PLATFORM_ENV=${PLATFORM_ENV},VLLM_MODEL_ENV=${MODEL_ENV} \\"
+echo "+ sbatch ${SBATCH_ARGS[*]} --export=ALL \\"
 echo "         ${HERE}/vllm-serve.sbatch"
 
 exec sbatch \
     "${SBATCH_ARGS[@]}" \
-    --export="ALL,VLLM_PLATFORM_ENV=${PLATFORM_ENV},VLLM_MODEL_ENV=${MODEL_ENV}" \
+    --export=ALL \
     "${HERE}/vllm-serve.sbatch"

@@ -55,19 +55,15 @@ MODEL_ENV="${MODEL_DIR}/model.env"
 [ -r "$MODEL_ENV"    ] || { echo "ERROR: missing model env: $MODEL_ENV" >&2; exit 1; }
 
 # ---------------------------------------------------------------------------
-# Source the platform overlay in a subshell to extract the debug EDF name
-# and GRES/CPU defaults without polluting the current shell.
+# Source env files. SBATCH_* vars build the sbatch command; exported VLLM_*
+# vars propagate into the job via --export=ALL and then into the container.
 # ---------------------------------------------------------------------------
 # shellcheck disable=SC1090
-( source "$PLATFORM_ENV"; declare -p \
-    VLLM_DEBUG_EDF SBATCH_GRES SBATCH_CPUS_PER_TASK \
-    SBATCH_ACCOUNT SBATCH_PARTITION SBATCH_CONSTRAINT SBATCH_EXTRA \
-    2>/dev/null ) > /tmp/.dbg_platform.$$ || true
-# shellcheck disable=SC1091
-source /tmp/.dbg_platform.$$ 2>/dev/null || true
-rm -f /tmp/.dbg_platform.$$
+source "$PLATFORM_ENV"
+# shellcheck disable=SC1090
+source "$MODEL_ENV"
 
-: "${VLLM_DEBUG_EDF:?platform overlay must set VLLM_DEBUG_EDF}"
+: "${VLLM_DEBUG_EDF:?platform overlay must export VLLM_DEBUG_EDF}"
 
 EDF_TOML="${MODEL_DIR}/${PLATFORM}/edf/${VLLM_DEBUG_EDF}.toml"
 [ -r "$EDF_TOML" ] || {
@@ -94,12 +90,13 @@ PASSTHROUGH+=("--job-name=vllm-debug-${MODEL_NAME}")
 export EDF_PATH="${MODEL_DIR}/${PLATFORM}/edf:${HERE}/edf${EDF_PATH:+:$EDF_PATH}"
 mkdir -p "${HERE}/logs"
 
+export VLLM_SSH_PORT="${SSH_PORT}"
+
 echo "+ EDF_PATH=$EDF_PATH"
-echo "+ sbatch ${PASSTHROUGH[*]} \\"
-echo "         --export=ALL,VLLM_DEBUG_EDF=${VLLM_DEBUG_EDF},VLLM_SSH_PORT=${SSH_PORT},VLLM_PLATFORM_ENV=${PLATFORM_ENV},VLLM_MODEL_ENV=${MODEL_ENV} \\"
+echo "+ sbatch ${PASSTHROUGH[*]} --export=ALL \\"
 echo "         ${HERE}/debug-shell.sbatch"
 
 exec sbatch \
     "${PASSTHROUGH[@]}" \
-    --export="ALL,VLLM_DEBUG_EDF=${VLLM_DEBUG_EDF},VLLM_SSH_PORT=${SSH_PORT},VLLM_PLATFORM_ENV=${PLATFORM_ENV},VLLM_MODEL_ENV=${MODEL_ENV}" \
+    --export=ALL \
     "${HERE}/debug-shell.sbatch"

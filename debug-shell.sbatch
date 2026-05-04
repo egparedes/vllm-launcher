@@ -15,24 +15,8 @@ trap 'rc=$?; echo "[$(date -Is)] aborted at line $LINENO (rc=$rc)" >&2; exit $rc
 
 : "${VLLM_DEBUG_EDF:?required: VLLM_DEBUG_EDF (e.g. vllm-shell)}"
 : "${VLLM_SSH_PORT:=15263}"
-: "${VLLM_PLATFORM_ENV:?required: path to a <platform>/platform.env file}"
-: "${VLLM_MODEL_ENV:?required: path to a configs/<model>/model.env file}"
 
 mkdir -p logs
-
-# Source env files so VLLM_PASSTHROUGH_VARS and any exported vars
-# from the platform/model configs are available to the container.
-# shellcheck disable=SC1090
-source "$VLLM_PLATFORM_ENV"
-# shellcheck disable=SC1090
-source "$VLLM_MODEL_ENV"
-
-# Forward any additional variables declared via VLLM_PASSTHROUGH_VARS.
-# shellcheck disable=SC2086
-for _var in ${VLLM_PASSTHROUGH_VARS:-}; do
-    [[ -v "${_var}" ]] && export "${_var?}"
-done
-unset _var
 
 mapfile -t NODE_LIST < <(scontrol show hostnames "$SLURM_JOB_NODELIST")
 HOST="${NODE_LIST[0]}"
