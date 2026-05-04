@@ -59,6 +59,7 @@ PLATFORM_ENV="${MODEL_DIR}/${PLATFORM}/platform.env"
 # shellcheck disable=SC1090
 ( source "$PLATFORM_ENV"; declare -p \
     VLLM_DEBUG_EDF SBATCH_GRES SBATCH_CPUS_PER_TASK \
+    SBATCH_ACCOUNT SBATCH_PARTITION SBATCH_CONSTRAINT SBATCH_EXTRA \
     2>/dev/null ) > /tmp/.dbg_platform.$$ || true
 # shellcheck disable=SC1091
 source /tmp/.dbg_platform.$$ 2>/dev/null || true
@@ -78,6 +79,13 @@ EDF_TOML="${MODEL_DIR}/${PLATFORM}/edf/${VLLM_DEBUG_EDF}.toml"
 # GRES and CPUs from the platform overlay (user can override via --gres= etc.)
 [ -n "${SBATCH_GRES:-}" ]            && PASSTHROUGH+=("--gres=${SBATCH_GRES}")
 [ -n "${SBATCH_CPUS_PER_TASK:-}" ]   && PASSTHROUGH+=("--cpus-per-task=${SBATCH_CPUS_PER_TASK}")
+[ -n "${SBATCH_ACCOUNT:-}"    ]      && PASSTHROUGH+=("--account=${SBATCH_ACCOUNT}")
+[ -n "${SBATCH_PARTITION:-}"  ]      && PASSTHROUGH+=("--partition=${SBATCH_PARTITION}")
+[ -n "${SBATCH_CONSTRAINT:-}" ]      && PASSTHROUGH+=("--constraint=${SBATCH_CONSTRAINT}")
+if [ -n "${SBATCH_EXTRA:-}" ]; then
+    # shellcheck disable=SC2206
+    PASSTHROUGH+=( ${SBATCH_EXTRA} )
+fi
 
 PASSTHROUGH+=("--job-name=vllm-debug-${MODEL_NAME}")
 
