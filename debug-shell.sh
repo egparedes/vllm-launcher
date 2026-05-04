@@ -47,7 +47,7 @@ if [ -z "$MODEL_NAME" ]; then
 fi
 
 MODEL_DIR="${HERE}/configs/${MODEL_NAME}"
-PLATFORM_ENV="${MODEL_DIR}/platforms/${PLATFORM}.env"
+PLATFORM_ENV="${MODEL_DIR}/${PLATFORM}/${PLATFORM}.env"
 
 [ -d "$MODEL_DIR"    ] || { echo "ERROR: unknown model '$MODEL_NAME' (expected dir: $MODEL_DIR)" >&2; exit 1; }
 [ -r "$PLATFORM_ENV" ] || { echo "ERROR: missing platform overlay: $PLATFORM_ENV" >&2; exit 1; }
@@ -66,7 +66,7 @@ rm -f /tmp/.dbg_platform.$$
 
 : "${VLLM_DEBUG_EDF:?platform overlay must set VLLM_DEBUG_EDF}"
 
-EDF_TOML="${MODEL_DIR}/edf/${VLLM_DEBUG_EDF}.toml"
+EDF_TOML="${MODEL_DIR}/${PLATFORM}/edf/${VLLM_DEBUG_EDF}.toml"
 [ -r "$EDF_TOML" ] || {
     echo "ERROR: debug EDF not found: $EDF_TOML" >&2
     exit 1
@@ -81,7 +81,7 @@ EDF_TOML="${MODEL_DIR}/edf/${VLLM_DEBUG_EDF}.toml"
 
 PASSTHROUGH+=("--job-name=vllm-debug-${MODEL_NAME}")
 
-export EDF_PATH="${MODEL_DIR}/edf:${HERE}/edf${EDF_PATH:+:$EDF_PATH}"
+export EDF_PATH="${MODEL_DIR}/${PLATFORM}/edf:${HERE}/edf${EDF_PATH:+:$EDF_PATH}"
 mkdir -p "${HERE}/logs"
 
 echo "+ EDF_PATH=$EDF_PATH"

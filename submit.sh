@@ -55,7 +55,7 @@ fi
 
 MODEL_DIR="${HERE}/configs/${MODEL_NAME}"
 MODEL_ENV="${MODEL_DIR}/${MODEL_NAME}.env"
-PLATFORM_ENV="${MODEL_DIR}/platforms/${PLATFORM}.env"
+PLATFORM_ENV="${MODEL_DIR}/${PLATFORM}/${PLATFORM}.env"
 
 [ -d "$MODEL_DIR"    ] || { echo "ERROR: unknown model '$MODEL_NAME' (expected dir: $MODEL_DIR)" >&2; exit 1; }
 [ -r "$PLATFORM_ENV" ] || { echo "ERROR: missing platform overlay: $PLATFORM_ENV" >&2; exit 1; }
@@ -64,7 +64,7 @@ PLATFORM_ENV="${MODEL_DIR}/platforms/${PLATFORM}.env"
 # ---------------------------------------------------------------------------
 # EDF resolution: model-specific EDFs first, then shared base (vllm-common).
 # ---------------------------------------------------------------------------
-export EDF_PATH="${MODEL_DIR}/edf:${HERE}/edf${EDF_PATH:+:$EDF_PATH}"
+export EDF_PATH="${MODEL_DIR}/${PLATFORM}/edf:${HERE}/edf${EDF_PATH:+:$EDF_PATH}"
 
 # ---------------------------------------------------------------------------
 # Read SBATCH_* directives from the platform overlay in a subshell, then

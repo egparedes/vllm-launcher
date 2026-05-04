@@ -23,14 +23,21 @@ vllm-launcher/
 ├── configs/
 │   └── <model>/                 # one directory per supported model
 │       ├── <model>.env          # vLLM CLI flags, HF repo, image references
-│       ├── edf/
-│       │   ├── vllm-gh200.toml        # inherits common + cuda12 hook + image
-│       │   ├── vllm-mi300a.toml       # inherits common + rocm6 hook + ROCm env + image
-│       │   ├── vllm-shell-gh200.toml  # inherits gh200 + Dropbear SSH hook
-│       │   └── vllm-shell-mi300a.toml # inherits mi300a + Dropbear SSH hook
-│       └── platforms/
-│           ├── nvidia-gh200.env       # SBATCH directives + topology + EDF names
-│           └── amd-mi300a.env         # same shape for AMD
+│       ├── <platform>/          # one directory per supported platform
+│       │   ├── <platform>.env         # SBATCH directives + topology + EDF names
+│       │   └── edf/
+│       │       ├── vllm-<platform>.toml        # inherits common + platform hook + image
+│       │       └── vllm-shell-<platform>.toml  # inherits above + Dropbear SSH hook
+│       ├── nvidia-gh200/        # (example)
+│       │   ├── nvidia-gh200.env
+│       │   └── edf/
+│       │       ├── vllm-gh200.toml
+│       │       └── vllm-shell-gh200.toml
+│       └── amd-mi300a/          # (example)
+│           ├── amd-mi300a.env
+│           └── edf/
+│               ├── vllm-mi300a.toml
+│               └── vllm-shell-mi300a.toml
 └── client/
     ├── README.md
     └── smoke_test.py            # PEP 723 + uv: end-to-end + per-feature verification
@@ -73,7 +80,7 @@ Engine. Three concrete wins over hand-rolled pyxis flags:
 
 ## Default node budget per platform
 
-Defaults are set per model in `configs/<model>/platforms/`. The values
+Defaults are set per model in `configs/<model>/<platform>/`. The values
 below are for the included `glm-5.1` configuration.
 
 |              | GH200            | MI300A           |
@@ -169,10 +176,12 @@ srun -A <proj> --environment=vllm-gh200 --pty bash
    `VLLM_NVIDIA_GH200_IMAGE_SQSH`, `VLLM_AMD_MI300A_IMAGE`,
    `VLLM_AMD_MI300A_IMAGE_SQSH`) and runtime config
    (`VLLM_MODEL`, `VLLM_SERVED_MODEL_NAME`, `VLLM_RECIPE_ARGS`).
-4. Copy `configs/glm-5.1/platforms/` into `configs/<model-name>/platforms/`
-   and adapt SBATCH directives, parallelism, and EDF names.
-5. Copy `configs/glm-5.1/edf/` into `configs/<model-name>/edf/` and update
-   the `image =` lines to the model's container image.
+4. For each supported platform, create `configs/<model-name>/<platform>/`:
+   - Copy `configs/glm-5.1/<platform>/<platform>.env` and adapt SBATCH
+     directives, parallelism, and EDF names.
+   - Copy `configs/glm-5.1/<platform>/edf/` and update the image variables
+     in `<model-name>.env` (`VLLM_NVIDIA_GH200_IMAGE` etc.); `prefetch.sh`
+     will rewrite the `image =` lines in the EDF files automatically.
 
 ## Resolution order for env vars
 

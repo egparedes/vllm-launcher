@@ -1,4 +1,4 @@
-# edf/vllm-shell-gh200.toml
+# nvidia-gh200/edf/vllm-shell-gh200.toml
 #
 # Interactive/debug variant of vllm-gh200 with the Dropbear SSH hook
 # enabled, suitable for VS Code Remote-SSH attach into a running

@@ -1,4 +1,4 @@
-# edf/vllm-mi300a.toml
+# amd-mi300a/edf/vllm-mi300a.toml
 #
 # vLLM environment for AMD Instinct MI300A APU nodes on Alps.
 # Inherits mounts, hooks, and baseline env from vllm-common.
@@ -38,6 +38,7 @@ HSA_XNACK = "0"
 # Triton-based flash attention is the recommended attention impl for
 # vLLM on ROCm.
 VLLM_USE_TRITON_FLASH_ATTN = "1"
+#VLLM_ROCM_USE_AITER
 # MSCCL collective-algorithm engine.
 RCCL_MSCCL_ENABLE = "1"
 # Steer rocBLAS/MIOpen kernel autotune caches to scratch (not /tmp).

@@ -1,4 +1,4 @@
-# edf/vllm-shell-mi300a.toml
+# amd-mi300a/edf/vllm-shell-mi300a.toml
 #
 # Interactive/debug variant of vllm-mi300a with the Dropbear SSH hook
 # enabled, suitable for VS Code Remote-SSH attach into a running
