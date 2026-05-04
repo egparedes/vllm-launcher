@@ -102,10 +102,12 @@ mkdir -p "${HERE}/logs"
 # srun --environment= inside it find the model's edf/ and the shared edf/.
 # ---------------------------------------------------------------------------
 echo "+ EDF_PATH=$EDF_PATH"
-echo "+ sbatch ${SBATCH_ARGS[*]} --export=ALL \\"
-echo "         ${HERE}/vllm-serve.sbatch"
 
-exec sbatch \
-    "${SBATCH_ARGS[@]}" \
-    --export=ALL \
+declare -a SBATCH_CMD=(
+    sbatch
+    "${SBATCH_ARGS[@]}"
+    --export=ALL
     "${HERE}/vllm-serve.sbatch"
+)
+echo "+ ${SBATCH_CMD[*]}"
+exec "${SBATCH_CMD[@]}"
