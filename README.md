@@ -24,20 +24,20 @@ vllm-launcher/
 │   └── <model>/                 # one directory per supported model
 │       ├── <model>.env          # vLLM CLI flags, HF repo, image references
 │       ├── <platform>/          # one directory per supported platform
-│       │   ├── <platform>.env         # SBATCH directives + topology + EDF names
+│       │   ├── platform.env           # SBATCH directives + topology + EDF names
 │       │   └── edf/
-│       │       ├── vllm-<platform>.toml        # inherits common + platform hook + image
-│       │       └── vllm-shell-<platform>.toml  # inherits above + Dropbear SSH hook
+│       │       ├── vllm.toml          # inherits common + platform hook + image
+│       │       └── vllm-shell.toml    # inherits above + Dropbear SSH hook
 │       ├── nvidia-gh200/        # (example)
-│       │   ├── nvidia-gh200.env
+│       │   ├── platform.env
 │       │   └── edf/
-│       │       ├── vllm-gh200.toml
-│       │       └── vllm-shell-gh200.toml
+│       │       ├── vllm.toml
+│       │       └── vllm-shell.toml
 │       └── amd-mi300a/          # (example)
-│           ├── amd-mi300a.env
+│           ├── platform.env
 │           └── edf/
-│               ├── vllm-mi300a.toml
-│               └── vllm-shell-mi300a.toml
+│               ├── vllm.toml
+│               └── vllm-shell.toml
 └── client/
     ├── README.md
     └── smoke_test.py            # PEP 723 + uv: end-to-end + per-feature verification
@@ -54,13 +54,13 @@ Engine. Three concrete wins over hand-rolled pyxis flags:
    Slingshot. The variant attribute (`cuda12` / `rocm6`) is the *only*
    part that varies between platforms.
 2. **Inheritance maps onto base+overlay cleanly.** `vllm-common.toml`
-   carries everything cross-platform; `vllm-gh200.toml` and
-   `vllm-mi300a.toml` inherit and add platform-specific bits;
-   `vllm-shell-*.toml` inherit a runtime EDF and add only the SSH
-   hook. Mounts and `[env]` from base EDFs are appended, not
-   overwritten.
+   carries everything cross-platform; each platform's `vllm.toml`
+   inherits and adds platform-specific bits; `vllm-shell.toml` inherits
+   the runtime EDF and adds only the SSH hook. Mounts and `[env]` from
+   base EDFs are appended, not overwritten.
 3. **Reusable for interactive debugging.**
-   `srun --environment=vllm-gh200 --pty bash` for a quick poke,
+   `srun --environment=vllm --pty bash` for a quick poke (with
+   `EDF_PATH` pointing at the right platform dir), or
    `./debug-shell.sh --model=<model> --platform=nvidia-gh200` for VS Code Remote-SSH.
 
 ## Design
@@ -158,10 +158,12 @@ For a *non*-attached interactive shell (no VS Code, no tunneling), use
 the runtime EDF directly:
 
 ```bash
-srun -A <proj> --environment=vllm-gh200 --pty bash
+export EDF_PATH=configs/glm-5.1/nvidia-gh200/edf:edf
+srun -A <proj> --environment=vllm --pty bash
 ```
 
-(Adjust the EDF name to the one declared in your model's platform overlay.)
+(`EDF_PATH` must point at the platform's `edf/` dir so the CE resolves
+`vllm.toml` from the correct platform.)
 
 ## Adding a new model
 
@@ -177,7 +179,7 @@ srun -A <proj> --environment=vllm-gh200 --pty bash
    `VLLM_AMD_MI300A_IMAGE_SQSH`) and runtime config
    (`VLLM_MODEL`, `VLLM_SERVED_MODEL_NAME`, `VLLM_RECIPE_ARGS`).
 4. For each supported platform, create `configs/<model-name>/<platform>/`:
-   - Copy `configs/glm-5.1/<platform>/<platform>.env` and adapt SBATCH
+   - Copy `configs/glm-5.1/<platform>/platform.env` and adapt SBATCH
      directives, parallelism, and EDF names.
    - Copy `configs/glm-5.1/<platform>/edf/` and update the image variables
      in `<model-name>.env` (`VLLM_NVIDIA_GH200_IMAGE` etc.); `prefetch.sh`
@@ -195,8 +197,9 @@ host env → EDF `[env]`. So:
 
 1. **`SCRATCH` is set** before sourcing platform overlays.
 2. **EDFs are resolvable.** `submit.sh` and `debug-shell.sh` both
-   prepend the model's `edf/` dir (and the shared `edf/`) to `EDF_PATH`.
-   Verify with `srun --environment=vllm-gh200 --pty bash` interactively.
+   prepend `configs/<model>/<platform>/edf/` (and the shared `edf/`) to
+   `EDF_PATH`. Verify with `EDF_PATH=configs/<model>/<platform>/edf:edf
+   srun --environment=vllm --pty bash` interactively.
 3. **Container image tags.** Set `VLLM_NVIDIA_GH200_IMAGE`,
    `VLLM_NVIDIA_GH200_IMAGE_SQSH`, `VLLM_AMD_MI300A_IMAGE`, and
    `VLLM_AMD_MI300A_IMAGE_SQSH` in `configs/<model>/<model>.env`.
@@ -205,7 +208,7 @@ host env → EDF `[env]`. So:
 4. **GRES key.** Some MI300A deployments expose APUs as `apu:4`
    instead of `gpu:4`; override `SBATCH_GRES` in the AMD platform overlay.
 5. **`/dev/kfd` and `/dev/dri` mounts on AMD.** If your site's CE
-   auto-binds them, the lines in `vllm-mi300a.toml` are redundant
+   auto-binds them, the lines in `amd-mi300a/edf/vllm.toml` are redundant
    but harmless.
 
 ## Known-tricky bits

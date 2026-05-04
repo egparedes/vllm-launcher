@@ -20,7 +20,7 @@ trap 'rc=$?; echo "[$(date -Is)] sbatch aborted at line $LINENO (rc=$rc)" >&2; e
 # ---------------------------------------------------------------------------
 # Inputs (set by submit.sh)
 # ---------------------------------------------------------------------------
-: "${VLLM_PLATFORM_ENV:?required: path to a <platform>/<platform>.env file}"
+: "${VLLM_PLATFORM_ENV:?required: path to a <platform>/platform.env file}"
 : "${VLLM_MODEL_ENV:?required: path to a configs/<model>/<model>.env file}"
 
 mkdir -p logs

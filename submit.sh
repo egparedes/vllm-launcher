@@ -55,7 +55,7 @@ fi
 
 MODEL_DIR="${HERE}/configs/${MODEL_NAME}"
 MODEL_ENV="${MODEL_DIR}/${MODEL_NAME}.env"
-PLATFORM_ENV="${MODEL_DIR}/${PLATFORM}/${PLATFORM}.env"
+PLATFORM_ENV="${MODEL_DIR}/${PLATFORM}/platform.env"
 
 [ -d "$MODEL_DIR"    ] || { echo "ERROR: unknown model '$MODEL_NAME' (expected dir: $MODEL_DIR)" >&2; exit 1; }
 [ -r "$PLATFORM_ENV" ] || { echo "ERROR: missing platform overlay: $PLATFORM_ENV" >&2; exit 1; }

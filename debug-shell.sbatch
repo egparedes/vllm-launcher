@@ -13,7 +13,7 @@
 set -euo pipefail
 trap 'rc=$?; echo "[$(date -Is)] aborted at line $LINENO (rc=$rc)" >&2; exit $rc' ERR
 
-: "${VLLM_DEBUG_EDF:?required: VLLM_DEBUG_EDF (e.g. vllm-shell-gh200)}"
+: "${VLLM_DEBUG_EDF:?required: VLLM_DEBUG_EDF (e.g. vllm-shell)}"
 : "${VLLM_SSH_PORT:=15263}"
 
 mkdir -p logs

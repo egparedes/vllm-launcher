@@ -1,4 +1,4 @@
-# nvidia-gh200/edf/vllm-gh200.toml
+# nvidia-gh200/edf/vllm.toml
 #
 # vLLM environment for NVIDIA GH200 nodes on Alps (e.g. Daint, Clariden).
 # Inherits mounts, hooks, and baseline env from vllm-common.

@@ -133,7 +133,7 @@ if [ "$WANT_IMAGE_NV" -eq 1 ]; then
     NV_SQSH="${IMAGES_DIR}/${VLLM_NVIDIA_GH200_IMAGE_SQSH}"
     if [ -f "$NV_SQSH" ]; then
         sync_edf_image \
-            "${HERE}/configs/${MODEL_NAME}/nvidia-gh200/edf/vllm-gh200.toml" \
+            "${HERE}/configs/${MODEL_NAME}/nvidia-gh200/edf/vllm.toml" \
             "$NV_SQSH"
     fi
 fi
@@ -143,7 +143,7 @@ if [ "$WANT_IMAGE_AMD" -eq 1 ]; then
     AMD_SQSH="${IMAGES_DIR}/${VLLM_AMD_MI300A_IMAGE_SQSH}"
     if [ -f "$AMD_SQSH" ]; then
         sync_edf_image \
-            "${HERE}/configs/${MODEL_NAME}/amd-mi300a/edf/vllm-mi300a.toml" \
+            "${HERE}/configs/${MODEL_NAME}/amd-mi300a/edf/vllm.toml" \
             "$AMD_SQSH"
     fi
 fi

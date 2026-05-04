@@ -1,14 +1,13 @@
-# nvidia-gh200/edf/vllm-shell-gh200.toml
+# nvidia-gh200/edf/vllm-shell.toml
 #
-# Interactive/debug variant of vllm-gh200 with the Dropbear SSH hook
-# enabled, suitable for VS Code Remote-SSH attach into a running
-# container.
+# Interactive/debug variant of vllm with the Dropbear SSH hook enabled,
+# suitable for VS Code Remote-SSH attach into a running container.
 #
 # Inherits image, mounts, AWS-OFI-NCCL hook, and baseline env from
-# vllm-gh200 (which itself inherits from vllm-common). Two-level chain
+# vllm (which itself inherits from vllm-common). Two-level chain
 # is well within the documented 10-level recursion limit.
 
-base_environment = "vllm-gh200"
+base_environment = "vllm"
 
 [annotations]
 # Enables Dropbear inside the container, listening on port 15263 by

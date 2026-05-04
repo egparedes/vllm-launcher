@@ -1,4 +1,4 @@
-# amd-mi300a/edf/vllm-mi300a.toml
+# amd-mi300a/edf/vllm.toml
 #
 # vLLM environment for AMD Instinct MI300A APU nodes on Alps.
 # Inherits mounts, hooks, and baseline env from vllm-common.
