@@ -93,10 +93,12 @@ mkdir -p "${HERE}/logs"
 export VLLM_SSH_PORT="${SSH_PORT}"
 
 echo "+ EDF_PATH=$EDF_PATH"
-echo "+ sbatch ${PASSTHROUGH[*]} --export=ALL \\"
-echo "         ${HERE}/debug-shell.sbatch"
 
-exec sbatch \
-    "${PASSTHROUGH[@]}" \
-    --export=ALL \
+declare -a SBATCH_CMD=(
+    sbatch
+    "${PASSTHROUGH[@]}"
+    --export=ALL
     "${HERE}/debug-shell.sbatch"
+)
+echo "+ ${SBATCH_CMD[*]}"
+exec "${SBATCH_CMD[@]}"

@@ -63,6 +63,7 @@ INFO
 exec srun \
     --nodes=1 \
     --ntasks=1 \
+    -w "$HOST" \
     --environment="$VLLM_DEBUG_EDF" \
     --pty \
     sleep infinity
